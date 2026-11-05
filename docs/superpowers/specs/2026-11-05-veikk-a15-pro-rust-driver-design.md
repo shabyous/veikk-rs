@@ -1,7 +1,7 @@
 # Veikk A15 Pro (+ HK860) — Rust Wayland-native driver — Design
 
 Date: 2026-11-05
-Status: draft v2 — protocol verified against live hardware, pending approval
+Status: approved — v0.1.0 implemented; protocol and uinput output verified against live hardware
 
 ## Intent and why
 
@@ -440,13 +440,19 @@ Done on live A15 Pro:
 - [x] 12 aux keys, one bit each, press/release
 - [x] dial direction bits
 - [x] full active-area X/Y range
+- [x] end-to-end `uinput` output: pen hover/tip, `BTN_STYLUS`, `KEY_F5` for
+      key 1, `Ctrl+=` for a clockwise dial detent
+- [x] graceful SIGTERM shutdown and hotplug worker lifecycle
+
+Evidence: [`docs/verification.md`](../../verification.md).
 
 Remaining before release:
 
-- [ ] confirm max pressure with a hard-press test
-- [ ] confirm dial polarity against the user's expectation (config invert)
+- [ ] confirm max pressure with a hard-press test (the highest observed value
+      so far is 3294 of the assumed 8191; the configured value is 8191)
 - [ ] measure HK860 ranges on hardware (if available)
 - [ ] long-run hotplug/reconnect test
+- [ ] interactive TUI (v0.1 ships `veikkctl edit`, which opens `$EDITOR`)
 
 ## Builder decisions (resolved during review)
 

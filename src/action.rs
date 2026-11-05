@@ -16,6 +16,7 @@ pub struct PadState {
     pressed_mask: u32,
     dial_group: usize,
     held_keys: HashMap<u8, Vec<KeyCode>>,
+    held_counts: HashMap<KeyCode, usize>,
     mouse_down: HashMap<u8, KeyCode>,
 }
 
@@ -27,6 +28,7 @@ impl PadState {
             pressed_mask: 0,
             dial_group: 0,
             held_keys: HashMap::new(),
+            held_counts: HashMap::new(),
             mouse_down: HashMap::new(),
         })
     }
@@ -106,10 +108,13 @@ impl PadState {
         match &mapping.action {
             Action::Keys { keys } => {
                 let codes = resolve_keys(keys);
-                self.out.tap_keys(&codes)
+                self.tap_action(&codes)
             }
             Action::Hold { keys } => {
                 let codes = resolve_keys(keys);
+                for code in &codes {
+                    *self.held_counts.entry(*code).or_insert(0) += 1;
+                }
                 self.out.hold_keys(&codes, true)?;
                 self.held_keys.insert(index, codes);
                 Ok(())
@@ -132,7 +137,19 @@ impl PadState {
         }
 
         if let Some(keys) = self.held_keys.remove(&index) {
-            self.out.hold_keys(&keys, false)?;
+            let mut release = Vec::new();
+            for code in keys {
+                if let Some(count) = self.held_counts.get_mut(&code) {
+                    *count -= 1;
+                    if *count == 0 {
+                        self.held_counts.remove(&code);
+                        release.push(code);
+                    }
+                }
+            }
+            if !release.is_empty() {
+                self.out.hold_keys(&release, false)?;
+            }
         }
         if let Some(button) = self.mouse_down.remove(&index) {
             self.out.emit_button(button, false)?;
@@ -140,11 +157,23 @@ impl PadState {
         Ok(())
     }
 
+    fn tap_action(&mut self, keys: &[KeyCode]) -> io::Result<()> {
+        // Do not press (or later release) a key that is already held by a
+        // `hold` mapping. Otherwise tapping Ctrl+Z while Ctrl is held would
+        // release the held Ctrl.
+        let filtered: Vec<KeyCode> = keys
+            .iter()
+            .copied()
+            .filter(|code| !self.held_counts.contains_key(code))
+            .collect();
+        self.out.tap_keys(&filtered)
+    }
+
     fn run_dial_action(&mut self, action: &Action) -> io::Result<()> {
         match action {
             Action::Keys { keys } | Action::Hold { keys } => {
                 let codes = resolve_keys(keys);
-                self.out.tap_keys(&codes)
+                self.tap_action(&codes)
             }
             Action::Wheel { value } => self.out.emit_wheel(RelativeAxisCode::REL_WHEEL, *value),
             Action::Mouse { button } => {

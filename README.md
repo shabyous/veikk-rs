@@ -24,6 +24,9 @@ HK860 (PID `0x0020`) shares the protocol and is supported through the device
 registry; its dimensions are still marked unverified until measured on
 hardware.
 
+Live capture evidence and the end-to-end uinput test are recorded in
+[`docs/verification.md`](docs/verification.md).
+
 ## Supported devices
 
 | Device | VID | PID | Keys | Dial | Status |

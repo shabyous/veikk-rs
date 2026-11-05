@@ -45,8 +45,11 @@ impl UinputOutput {
         let mut props = AttributeSet::<PropType>::new();
         props.insert(PropType::DIRECT);
 
+        let tablet_name = format!("{} Tablet (veikk-rs)", spec.name);
+        let pad_name = format!("{} Pad (veikk-rs)", spec.name);
+
         let tablet = VirtualDevice::builder()?
-            .name("veikk-rs Tablet")
+            .name(&tablet_name)
             .input_id(InputId::new(BusType::BUS_VIRTUAL, 0x2feb, spec.pid, 1))
             .with_keys(&pen_keys)?
             .with_properties(&props)?
@@ -93,7 +96,7 @@ impl UinputOutput {
         rel.insert(RelativeAxisCode::REL_HWHEEL);
 
         let pad = VirtualDevice::builder()?
-            .name("veikk-rs Pad")
+            .name(&pad_name)
             .input_id(InputId::new(BusType::BUS_VIRTUAL, 0x2feb, spec.pid, 1))
             .with_keys(&pad_keys)?
             .with_relative_axes(&rel)?

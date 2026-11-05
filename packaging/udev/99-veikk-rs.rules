@@ -18,5 +18,4 @@ KERNEL=="hidraw*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="2feb", TAG+="uaccess"
 KERNEL=="uinput", TAG+="uaccess"
 
 # Virtual devices created by veikkd.
-KERNEL=="event*", SUBSYSTEM=="input", ATTRS{name}=="veikk-rs Tablet", TAG+="uaccess"
-KERNEL=="event*", SUBSYSTEM=="input", ATTRS{name}=="veikk-rs Pad", TAG+="uaccess"
+KERNEL=="event*", SUBSYSTEM=="input", ATTRS{name}=="VEIKK *veikk-rs*", TAG+="uaccess"
