@@ -7,9 +7,10 @@ PartOf=graphical-session.target
 [Service]
 Type=simple
 ExecStart=/usr/bin/veikkd
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=3
-# Uncomment for a per-user installation:
+# For a per-user installation, replace ExecStart with:
 # ExecStart=%h/.local/bin/veikkd
 
 [Install]
