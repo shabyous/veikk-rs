@@ -10,6 +10,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use veikk_rs::config::{self, Config};
 use veikk_rs::device;
+use veikk_rs::display;
 use veikk_rs::protocol::{self, PenReport, Report};
 use veikk_rs::registry::{self, DeviceSpec};
 
@@ -50,6 +51,25 @@ enum Commands {
     Edit,
     /// Measure pressure and tilt on the connected tablet and save the calibration
     Calibrate,
+    /// List monitors and pin the tablet to one output (MangoWC)
+    Display {
+        #[command(subcommand)]
+        action: DisplayAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum DisplayAction {
+    /// List monitors known to MangoWC
+    List,
+    /// Show the current veikk-rs output rule
+    Status,
+    /// Pin the tablet to a monitor (for example HDMI-A-1)
+    Set { monitor: String },
+    /// Make the tablet follow the focused monitor
+    Focus,
+    /// Remove the veikk-rs output rule
+    Clear,
 }
 
 fn main() -> Result<()> {
@@ -67,7 +87,36 @@ fn main() -> Result<()> {
         Commands::Check => check(&path),
         Commands::Edit => edit(&path),
         Commands::Calibrate => calibrate(&path),
+        Commands::Display { action } => display_command(action),
     }
+}
+
+fn display_command(action: DisplayAction) -> Result<()> {
+    if !display::is_available() {
+        display::print_generic_help();
+        return Ok(());
+    }
+
+    match action {
+        DisplayAction::List => {
+            for monitor in display::monitors()? {
+                println!("{}", monitor.description());
+            }
+        }
+        DisplayAction::Status => match display::current_block()? {
+            Some(lines) => {
+                println!("Current veikk-rs output rule:");
+                for line in lines {
+                    println!("  {line}");
+                }
+            }
+            None => println!("No veikk-rs output rule is configured."),
+        },
+        DisplayAction::Set { monitor } => display::set_output(Some(&monitor), false)?,
+        DisplayAction::Focus => display::set_output(None, true)?,
+        DisplayAction::Clear => display::clear_output()?,
+    }
+    Ok(())
 }
 
 fn first_supported_spec() -> &'static DeviceSpec {

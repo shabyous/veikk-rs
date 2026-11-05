@@ -18,6 +18,11 @@ pub struct PadState {
     held_keys: HashMap<u8, Vec<KeyCode>>,
     held_counts: HashMap<KeyCode, usize>,
     mouse_down: HashMap<u8, KeyCode>,
+    pen_held_keys: HashMap<u8, Vec<KeyCode>>,
+    pen_mouse_down: HashMap<u8, KeyCode>,
+    previous_button1: bool,
+    previous_button2: bool,
+    eraser: bool,
 }
 
 impl PadState {
@@ -30,18 +35,115 @@ impl PadState {
             .min(u32::from(u16::MAX)) as u16;
         let tilt_range = config.device.tilt_range.unwrap_or(spec.tilt_range);
         Ok(Self {
-            out: UinputOutput::new(spec, config.pen, tilt_range, min_pressure, max_pressure)?,
+            out: UinputOutput::new(spec, &config.pen, tilt_range, min_pressure, max_pressure)?,
             key_count: spec.key_count,
             pressed_mask: 0,
             dial_group: 0,
             held_keys: HashMap::new(),
             held_counts: HashMap::new(),
             mouse_down: HashMap::new(),
+            pen_held_keys: HashMap::new(),
+            pen_mouse_down: HashMap::new(),
+            previous_button1: false,
+            previous_button2: false,
+            eraser: false,
         })
     }
 
     pub fn handle_pen(&mut self, report: &PenReport, config: &Config) -> io::Result<()> {
-        self.out.emit_pen(report, config.pen)
+        let button1 = report.button1();
+        let button2 = report.button2();
+
+        if button1 != self.previous_button1 {
+            self.handle_pen_button(1, button1, &config.pen.buttons.button1)?;
+            self.previous_button1 = button1;
+        }
+        if button2 != self.previous_button2 {
+            self.handle_pen_button(2, button2, &config.pen.buttons.button2)?;
+            self.previous_button2 = button2;
+        }
+
+        self.out.emit_pen(report, &config.pen, self.eraser)
+    }
+
+    fn handle_pen_button(
+        &mut self,
+        index: u8,
+        pressed: bool,
+        action: &Option<Action>,
+    ) -> io::Result<()> {
+        let Some(action) = action else {
+            let button = if index == 1 {
+                KeyCode::BTN_STYLUS
+            } else {
+                KeyCode::BTN_STYLUS2
+            };
+            return self.out.emit_tablet_button(button, pressed);
+        };
+
+        match action {
+            Action::Keys { keys } => {
+                if pressed {
+                    let codes = resolve_keys(keys);
+                    self.tap_action(&codes)?;
+                }
+                Ok(())
+            }
+            Action::Hold { keys } => {
+                if pressed {
+                    let codes = resolve_keys(keys);
+                    self.out.hold_keys(&codes, true)?;
+                    self.pen_held_keys.insert(index, codes);
+                } else if let Some(codes) = self.pen_held_keys.remove(&index) {
+                    self.out.hold_keys(&codes, false)?;
+                }
+                Ok(())
+            }
+            Action::Mouse { button } => {
+                if let Some(code) = keymap::mouse_button(button) {
+                    if pressed {
+                        self.out.emit_button(code, true)?;
+                        self.pen_mouse_down.insert(index, code);
+                    } else if let Some(code) = self.pen_mouse_down.remove(&index) {
+                        self.out.emit_button(code, false)?;
+                    }
+                }
+                Ok(())
+            }
+            Action::Wheel { value } => {
+                if pressed {
+                    self.out.emit_wheel(RelativeAxisCode::REL_WHEEL, *value)?;
+                }
+                Ok(())
+            }
+            Action::Stylus => {
+                let button = if index == 1 {
+                    KeyCode::BTN_STYLUS
+                } else {
+                    KeyCode::BTN_STYLUS2
+                };
+                self.out.emit_tablet_button(button, pressed)
+            }
+            Action::Eraser => {
+                if pressed {
+                    self.eraser = true;
+                }
+                Ok(())
+            }
+            Action::PenTool => {
+                if pressed {
+                    self.eraser = false;
+                }
+                Ok(())
+            }
+            Action::ToggleTool => {
+                if pressed {
+                    self.eraser = !self.eraser;
+                }
+                Ok(())
+            }
+            Action::None => Ok(()),
+        }
     }
 
     pub fn handle_aux(&mut self, report: &AuxReport, config: &Config) -> io::Result<()> {
@@ -134,7 +236,11 @@ impl PadState {
                 Ok(())
             }
             Action::Wheel { value } => self.out.emit_wheel(RelativeAxisCode::REL_WHEEL, *value),
-            Action::None => Ok(()),
+            Action::None
+            | Action::Stylus
+            | Action::Eraser
+            | Action::PenTool
+            | Action::ToggleTool => Ok(()),
         }
     }
 
@@ -190,7 +296,11 @@ impl PadState {
                 }
                 Ok(())
             }
-            Action::None => Ok(()),
+            Action::None
+            | Action::Stylus
+            | Action::Eraser
+            | Action::PenTool
+            | Action::ToggleTool => Ok(()),
         }
     }
 }

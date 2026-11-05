@@ -47,7 +47,7 @@ pub struct DeviceConfig {
 }
 
 /// Pen behaviour.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PenConfig {
     pub curve: Curve,
@@ -56,6 +56,7 @@ pub struct PenConfig {
     /// Rotation in degrees: 0, 90, 180 or 270.
     pub rotation: u16,
     pub tilt: TiltConfig,
+    pub buttons: PenButtons,
 }
 
 impl Default for PenConfig {
@@ -65,6 +66,30 @@ impl Default for PenConfig {
             area: [0.0, 0.0, 1.0, 1.0],
             rotation: 0,
             tilt: TiltConfig::default(),
+            buttons: PenButtons::default(),
+        }
+    }
+}
+
+/// Pen side-button actions.
+///
+/// `button1` / `button2` refer to the status bits in the pen report. `None`
+/// means "emit the standard BTN_STYLUS / BTN_STYLUS2 event". The built-in
+/// default maps button 2 to the vendor-style Pen/Eraser toggle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PenButtons {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub button1: Option<Action>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub button2: Option<Action>,
+}
+
+impl Default for PenButtons {
+    fn default() -> Self {
+        Self {
+            button1: None,
+            button2: Some(Action::ToggleTool),
         }
     }
 }
@@ -145,7 +170,7 @@ pub struct DialConfig {
 
 /// Action performed by a key or dial detent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
     /// Tap a key combination (press and release).
     Keys { keys: Vec<String> },
@@ -157,6 +182,14 @@ pub enum Action {
     Wheel { value: i32 },
     /// Explicitly unmapped.
     None,
+    /// Emit the standard stylus button event.
+    Stylus,
+    /// Switch the pen to eraser mode.
+    Eraser,
+    /// Switch the pen back to pen mode.
+    PenTool,
+    /// Toggle between pen and eraser mode.
+    ToggleTool,
 }
 
 impl Config {
@@ -356,7 +389,7 @@ fn check_action(action: &Action) -> Result<()> {
                 bail!("wheel value must not be zero");
             }
         }
-        Action::None => {}
+        Action::None | Action::Stylus | Action::Eraser | Action::PenTool | Action::ToggleTool => {}
     }
     Ok(())
 }
@@ -377,6 +410,7 @@ mod tests {
         assert_eq!(config.device.tilt_range, Some(80));
         assert!(config.pen.tilt.enabled);
         assert_eq!(config.pen.tilt.offset_x, 0);
+        assert_eq!(config.pen.buttons.button2, Some(Action::ToggleTool));
         assert_eq!(config.key.len(), 12);
         assert_eq!(config.dial.groups.len(), 3);
         assert_eq!(config.dial.switch_key, Some(0));

@@ -119,6 +119,41 @@ Interpretation:
 | physical key 1 | `KEY_F5` press/release (vendor default) |
 | dial clockwise | `Ctrl+=` (zoom in, vendor default group 0) |
 | pen side button 1 | `BTN_STYLUS` |
+| pen side button 2 | `BTN_TOOL_RUBBER` toggle (Pen/Eraser) |
+
+The pen reports both side buttons as separate status bits (`0xA2` = button 1,
+`0xA4` = button 2). Button 1 keeps the standard `BTN_STYLUS` event. Button 2
+defaults to a Pen/Eraser toggle: the driver advertises `BTN_TOOL_RUBBER` and
+switches between `BTN_TOOL_PEN` and `BTN_TOOL_RUBBER`. The second button can be
+changed to a standard `BTN_STYLUS2` event with:
+
+```toml
+[pen.buttons]
+button2 = { type = "stylus" }
+```
+
+The user confirmed both physical buttons work in the live session.
+
+## Multi-monitor
+
+MangoWC owns the tablet-to-output mapping. `veikkctl display set <monitor>`
+writes a managed block into `~/.config/mango/cfg/input.conf`:
+
+```
+# >>> veikk-rs tablet output (managed by veikkctl) >>>
+device_rule=name:VEIKK A15 Pro Tablet (veikk-rs),monitor:HDMI-A-1
+# <<< veikk-rs tablet output <<<
+```
+
+and reloads MangoWC with `mmsg dispatch reload_config`. `veikkctl display
+focus` writes `map_focus_monitor:1`; `clear` removes the block. Monitors are
+listed with `veikkctl display list` (HDMI-A-1 at 0,0 and eDP-1 at 2560,0 on the
+test machine).
+
+This is compositor-specific by design: the driver emits absolute tablet
+coordinates and the compositor decides which output they belong to. GNOME,
+KDE, Sway and Hyprland use their own tablet mapping settings; `veikkctl display
+list` prints the relevant menu/option names when MangoWC IPC is unavailable.
 
 `udevadm info` on the virtual tablet reports `ID_INPUT_TABLET=1`,
 `ID_INPUT_WIDTH_MM=254`, `ID_INPUT_HEIGHT_MM=158`; the device therefore
@@ -132,7 +167,7 @@ appears as a normal tablet to libinput.
 - **HK860**: same protocol, but its active area and tilt range have not been
   measured on hardware; the registry uses 50800 × 30480 and ±80 as unverified
   defaults.
-- **Pen button 2**: decoded as `BTN_STYLUS2` from status bit 2 in an earlier
-  capture; the end-to-end test pressed only button 1.
-- **TUI**: v0.1 ships CLI subcommands and `veikkctl edit` (opens `$EDITOR`),
+- **Monitor mapping** is a MangoWC helper. Other compositors need their own
+  tablet mapping settings; the driver-level `[pen] area` crop is a fallback.
+- **TUI**: v0.3 ships CLI subcommands and `veikkctl edit` (opens `$EDITOR`),
   not an interactive full-screen TUI.

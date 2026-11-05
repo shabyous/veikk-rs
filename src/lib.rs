@@ -13,6 +13,7 @@
 pub mod action;
 pub mod config;
 pub mod device;
+pub mod display;
 pub mod keymap;
 pub mod protocol;
 pub mod registry;

@@ -90,6 +90,11 @@ veikkctl check       # validate the config
 veikkctl show        # print the effective config file
 veikkctl path        # print the config path
 veikkctl calibrate   # guided pressure + tilt measurement (stop veikkd first)
+veikkctl display list          # list MangoWC monitors
+veikkctl display set HDMI-A-1  # pin the tablet to one monitor
+veikkctl display focus         # follow the focused monitor
+veikkctl display status        # show the active rule
+veikkctl display clear         # remove the rule
 ```
 
 Run the daemon manually:
@@ -127,6 +132,13 @@ offset_y = 0
 scale_x = 1.0
 scale_y = 1.0
 
+[pen.buttons]
+# button1 defaults to the standard BTN_STYLUS event; button2 defaults to the
+# vendor-style Pen/Eraser toggle. Set { type = "stylus" } for a standard
+# BTN_STYLUS2 event, or { type = "none" } to disable a button.
+# button1 = { type = "mouse", button = "RIGHT" }
+button2 = { type = "toggle_tool" }
+
 [[key]]
 index = 1
 action = { type = "keys", keys = ["F5"] }
@@ -153,10 +165,32 @@ Action types:
 | `mouse` | press a mouse button (`LEFT`, `RIGHT`, `MIDDLE`, `SIDE`, `EXTRA`) |
 | `wheel` | emit `REL_WHEEL` steps |
 | `none` | disable the default mapping |
+| `stylus` | emit the standard `BTN_STYLUS` / `BTN_STYLUS2` event |
+| `eraser` | switch the pen to eraser mode (`BTN_TOOL_RUBBER`) |
+| `pen_tool` | switch the pen back to pen mode |
+| `toggle_tool` | toggle between pen and eraser mode |
 
 Key names are evdev-style: `A`–`Z`, `0`–`9`, `F1`–`F12`, `LEFTCTRL`, `LEFTSHIFT`,
 `LEFTALT`, `SPACE`, `DELETE`, `LEFTBRACE`, `RIGHTBRACE`, `MINUS`, `EQUAL`, and
 so on. `CTRL`, `SHIFT`, `ALT` and `SUPER` are accepted as aliases.
+
+### Multi-monitor mapping
+
+On MangoWC the tablet-to-monitor mapping is a compositor feature; `veikkctl`
+writes the appropriate `device_rule` into
+`~/.config/mango/cfg/input.conf` and reloads MangoWC:
+
+```sh
+veikkctl display list
+veikkctl display set HDMI-A-1
+veikkctl display set eDP-1
+veikkctl display focus
+veikkctl display clear
+```
+
+For GNOME, KDE, Sway and Hyprland use the compositor's own tablet settings
+(`veikkctl display list` prints the relevant menu/option names). `[pen] area`
+can be used as a driver-level crop if your compositor has no tablet mapping.
 
 ### Calibration
 

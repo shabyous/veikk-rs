@@ -32,7 +32,7 @@ pub struct UinputOutput {
 impl UinputOutput {
     pub fn new(
         spec: &DeviceSpec,
-        pen: PenConfig,
+        pen: &PenConfig,
         tilt_range: u8,
         min_pressure: u16,
         max_pressure: u16,
@@ -46,6 +46,7 @@ impl UinputOutput {
 
         let mut pen_keys = AttributeSet::<KeyCode>::new();
         pen_keys.insert(KeyCode::BTN_TOOL_PEN);
+        pen_keys.insert(KeyCode::BTN_TOOL_RUBBER);
         pen_keys.insert(KeyCode::BTN_TOUCH);
         pen_keys.insert(KeyCode::BTN_STYLUS);
         pen_keys.insert(KeyCode::BTN_STYLUS2);
@@ -71,7 +72,7 @@ impl UinputOutput {
             ))?
             .with_absolute_axis(&UinputAbsSetup::new(
                 AbsoluteAxisCode::ABS_PRESSURE,
-                AbsInfo::new(0, 0, spec.max_pressure as i32, 0, 0, 0),
+                AbsInfo::new(0, 0, i32::from(max_pressure), 0, 0, 0),
             ))?
             .with_absolute_axis(&UinputAbsSetup::new(
                 AbsoluteAxisCode::ABS_TILT_X,
@@ -123,14 +124,18 @@ impl UinputOutput {
         })
     }
 
-    pub fn emit_pen(&mut self, report: &PenReport, pen: PenConfig) -> io::Result<()> {
+    pub fn emit_pen(
+        &mut self,
+        report: &PenReport,
+        pen: &PenConfig,
+        eraser: bool,
+    ) -> io::Result<()> {
         let mut events = Vec::with_capacity(10);
 
         if !report.in_range() {
             events.push(key_event(KeyCode::BTN_TOOL_PEN, false));
+            events.push(key_event(KeyCode::BTN_TOOL_RUBBER, false));
             events.push(key_event(KeyCode::BTN_TOUCH, false));
-            events.push(key_event(KeyCode::BTN_STYLUS, false));
-            events.push(key_event(KeyCode::BTN_STYLUS2, false));
             events.push(abs_event(AbsoluteAxisCode::ABS_PRESSURE, 0));
             return self.tablet.emit(&events);
         }
@@ -160,11 +165,15 @@ impl UinputOutput {
                 pen.tilt.enabled,
             ),
         ));
-        events.push(key_event(KeyCode::BTN_TOOL_PEN, true));
+        events.push(key_event(KeyCode::BTN_TOOL_PEN, !eraser));
+        events.push(key_event(KeyCode::BTN_TOOL_RUBBER, eraser));
         events.push(key_event(KeyCode::BTN_TOUCH, report.tip()));
-        events.push(key_event(KeyCode::BTN_STYLUS, report.button1()));
-        events.push(key_event(KeyCode::BTN_STYLUS2, report.button2()));
         self.tablet.emit(&events)
+    }
+
+    /// Emit a standard stylus button event on the tablet device.
+    pub fn emit_tablet_button(&mut self, button: KeyCode, pressed: bool) -> io::Result<()> {
+        self.tablet.emit(&[key_event(button, pressed)])
     }
 
     pub fn tap_keys(&mut self, keys: &[KeyCode]) -> io::Result<()> {
@@ -201,9 +210,9 @@ impl UinputOutput {
             .emit(&[InputEvent::new(EventType::RELATIVE.0, code.0, value)])
     }
 
-    fn transform(&self, x: u32, y: u32, pen: PenConfig) -> (i32, i32) {
+    fn transform(&self, x: u32, y: u32, pen: &PenConfig) -> (i32, i32) {
         transform_point(
-            &pen,
+            pen,
             x,
             y,
             self.raw_max_x,

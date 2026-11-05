@@ -1,7 +1,7 @@
 # Veikk A15 Pro (+ HK860) — Rust Wayland-native driver — Design
 
 Date: 2026-11-05
-Status: approved — v0.1.0 implemented; protocol and uinput output verified against live hardware
+Status: approved — v0.3.0 implemented; protocol, calibration, pen buttons and monitor mapping verified against live hardware
 
 ## Intent and why
 
@@ -293,10 +293,6 @@ pid = 0x0006              # select a registry entry
 # Optional overrides; when omitted the registry values win.
 # max_x = 50800
 # max_y = 31750
-# max_pressure = 8191
-
-[device]
-# ...
 max_pressure = 8191       # pressure calibration maximum
 min_pressure = 0          # pressure dead zone
 tilt_range = 80           # raw tilt magnitude mapped to the virtual axis
@@ -312,8 +308,13 @@ offset_x = 0              # raw value at a vertical pen
 offset_y = 0
 scale_x = 1.0
 scale_y = 1.0
-# Standard BTN_STYLUS / BTN_STYLUS2 are always emitted; no vendor actions
-# are bound to the pen buttons in v1.
+
+[pen.buttons]
+# None => standard BTN_STYLUS / BTN_STYLUS2.
+# button1 defaults to the standard event; button2 defaults to the
+# vendor-style Pen/Eraser toggle. Other actions: stylus, eraser, pen_tool,
+# keys, hold, mouse, wheel, none.
+button2 = { type = "toggle_tool" }
 
 [[key]]
 index = 1
@@ -429,6 +430,24 @@ new Rust code. A future parser variant would be a new `parser` id.
 
 No `rusb`, no `libusb`, no X11 crates.
 
+### Multi-monitor mapping
+
+Wayland compositors own the tablet-to-output mapping; a userspace driver
+cannot portably set it. For MangoWC, `veikkctl` writes a managed `device_rule`
+into `~/.config/mango/cfg/input.conf` and reloads the compositor:
+
+```sh
+veikkctl display list
+veikkctl display set HDMI-A-1
+veikkctl display focus
+veikkctl display clear
+```
+
+The rule targets the virtual tablet name `VEIKK ... Tablet (veikk-rs)`.
+GNOME, KDE, Sway and Hyprland use their own tablet settings; `veikkctl display
+list` prints the relevant menu/option names when MangoWC IPC is unavailable.
+`[pen] area` remains available as a driver-level crop fallback.
+
 ## Deployment
 
 - udev rule:
@@ -454,7 +473,8 @@ Done on live A15 Pro:
 - [x] hidraw discovery and read path
 - [x] init report + ACK
 - [x] pen X/Y/pressure/tilt/status decoding
-- [x] both pen side buttons
+- [x] both pen side buttons: button 1 emits `BTN_STYLUS`, button 2 toggles
+      `BTN_TOOL_RUBBER` (Pen/Eraser) by default
 - [x] 12 aux keys, one bit each, press/release
 - [x] dial direction bits
 - [x] full active-area X/Y range
@@ -464,6 +484,7 @@ Done on live A15 Pro:
 - [x] virtual ABS axes: X 0..50800, Y 0..31750, pressure 0..8191,
       tilt -80..80
 - [x] graceful SIGTERM shutdown and hotplug worker lifecycle
+- [x] multi-monitor pinning through MangoWC `device_rule` (`veikkctl display`)
 
 Evidence: [`docs/verification.md`](../../verification.md).
 
@@ -471,7 +492,7 @@ Remaining before release:
 
 - [ ] measure HK860 ranges on hardware (if available)
 - [ ] long-run hotplug/reconnect test
-- [ ] interactive TUI (v0.1 ships `veikkctl edit`, which opens `$EDITOR`)
+- [ ] interactive TUI (v0.3 ships `veikkctl edit`, which opens `$EDITOR`)
 
 ## Builder decisions (resolved during review)
 
