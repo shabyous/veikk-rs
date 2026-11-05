@@ -1,0 +1,30 @@
+Third-party attribution
+=======================
+
+OpenTabletDriver
+----------------
+
+Parts of the protocol documentation and the numeric tablet specifications were
+cross-checked against, or derived from, the OpenTabletDriver project:
+
+  https://github.com/OpenTabletDriver/OpenTabletDriver
+
+OpenTabletDriver is licensed under the GNU Lesser General Public License,
+version 3.0 (LGPL-3.0). The relevant files include:
+
+  - OpenTabletDriver.Configurations/Parsers/Veikk/VeikkTiltReportParser.cs
+  - OpenTabletDriver.Configurations/Parsers/Veikk/VeikkTiltTabletReport.cs
+  - OpenTabletDriver.Configurations/Parsers/Veikk/VeikkAuxReport.cs
+  - OpenTabletDriver.Configurations/Parsers/Veikk/VeikkRelativeWheelReport.cs
+  - OpenTabletDriver.Configurations/Configurations/VEIKK/A15 Pro.json
+
+The veikk-rs implementation is an independent Rust implementation. No
+OpenTabletDriver source code is compiled into this project.
+
+VEIKK vendor configuration
+--------------------------
+
+The default A15 Pro and HK860 key/dial mappings were extracted from the
+configuration files shipped with the proprietary `veikk-tablet-bin` package
+(`A15PRO.xml`, `HK860.xml`) so that the out-of-the-box behaviour matches the
+vendor driver. They are configuration data, not source code.

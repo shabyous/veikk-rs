@@ -1,0 +1,182 @@
+# veikk-rs
+
+Wayland-native, open-source userspace driver for **VEIKK A15 Pro** and
+**VEIKK HK860** graphics tablets, written in Rust.
+
+The proprietary `veikk-tablet-bin` driver is a Qt5 application that depends on
+X11/Xrandr/Xi. `veikk-rs` talks to the tablet's vendor HID interface directly
+through `/dev/hidraw` and emits standard Linux input events through
+`/dev/uinput`. It does not use X11, XWayland, libusb, or any GUI toolkit, so it
+works the same on GNOME Wayland, KDE Plasma Wayland, Sway, Hyprland, and X11.
+
+## Status
+
+The 13-byte report protocol was reverse-engineered from the shipped vendor
+binary and **verified against a live A15 Pro (VID `0x2feb`, PID `0x0006`)**:
+
+- pen position, pressure, tilt, tip and both side buttons
+- 12 physical keys (1 bit per key, press/release)
+- dial with two directions
+- initialization report and command acknowledgements
+- full active area: 50800 × 31750 units (254 × 158.75 mm)
+
+HK860 (PID `0x0020`) shares the protocol and is supported through the device
+registry; its dimensions are still marked unverified until measured on
+hardware.
+
+## Supported devices
+
+| Device | VID | PID | Keys | Dial | Status |
+|--------|-----|-----|------|------|--------|
+| VEIKK A15 Pro | `0x2feb` | `0x0006` | 12 | yes | verified |
+| VEIKK HK860 | `0x2feb` | `0x0020` | 10 | yes | supported, dimensions unverified |
+
+New PIDs that use the same protocol can be added to
+[`config/registry.toml`](config/registry.toml) without changing Rust code.
+
+## Install
+
+### Requirements
+
+- Linux with `/dev/uinput`
+- Rust 1.75 or newer (for building)
+- `systemd` and `udev` recommended
+
+### Build
+
+```sh
+cargo build --release --locked
+sudo install -Dm755 target/release/veikkd /usr/bin/veikkd
+sudo install -Dm755 target/release/veikkctl /usr/bin/veikkctl
+```
+
+### udev
+
+The tablet's vendor interface and the virtual devices must be accessible to the
+desktop user:
+
+```sh
+sudo install -Dm644 packaging/udev/99-veikk-rs.rules /etc/udev/rules.d/99-veikk-rs.rules
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+```
+
+On systems without `systemd-logind`, replace `TAG+="uaccess"` with
+`MODE="0660", GROUP="input"` and add your user to the `input` group.
+
+### systemd user service
+
+```sh
+mkdir -p ~/.config/systemd/user
+cp packaging/systemd/veikk-rs.service ~/.config/systemd/user/
+# If you installed to ~/.local/bin, edit ExecStart first.
+systemctl --user daemon-reload
+systemctl --user enable --now veikk-rs.service
+```
+
+## Usage
+
+```sh
+veikkctl list        # show connected tablets and their hidraw nodes
+veikkctl monitor     # print raw and decoded reports (Ctrl-C to stop)
+veikkctl init        # write a fully expanded config
+veikkctl edit        # edit the config in $VISUAL / $EDITOR
+veikkctl check       # validate the config
+veikkctl show        # print the effective config file
+veikkctl path        # print the config path
+```
+
+Run the daemon manually:
+
+```sh
+veikkd --verbose
+veikkd --dump-reports   # protocol debugging without uinput
+```
+
+`SIGHUP` reloads the configuration. Changing pen rotation requires a restart
+because the uinput axis ranges are fixed at device creation.
+
+## Configuration
+
+Default path: `$XDG_CONFIG_HOME/veikk-rs/config.toml`
+(`~/.config/veikk-rs/config.toml`).
+
+`veikkctl init` writes a complete file. A minimal example:
+
+```toml
+[pen]
+curve = "linear"          # linear | soft | hard
+area = [0.0, 0.0, 1.0, 1.0]
+rotation = 0              # 0 | 90 | 180 | 270
+
+[[key]]
+index = 1
+action = { type = "keys", keys = ["F5"] }
+
+[[key]]
+index = 5
+action = { type = "hold", keys = ["LEFTCTRL"] }
+
+[[key]]
+index = 11
+action = { type = "none" }
+
+[[dial.groups]]
+cw  = { type = "keys", keys = ["LEFTCTRL", "EQUAL"] }
+ccw = { type = "keys", keys = ["LEFTCTRL", "MINUS"] }
+```
+
+Action types:
+
+| Type | Meaning |
+|------|---------|
+| `keys` | tap a key combination |
+| `hold` | hold keys while the pad key is held |
+| `mouse` | press a mouse button (`LEFT`, `RIGHT`, `MIDDLE`, `SIDE`, `EXTRA`) |
+| `wheel` | emit `REL_WHEEL` steps |
+| `none` | disable the default mapping |
+
+Key names are evdev-style: `A`–`Z`, `0`–`9`, `F1`–`F12`, `LEFTCTRL`, `LEFTSHIFT`,
+`LEFTALT`, `SPACE`, `DELETE`, `LEFTBRACE`, `RIGHTBRACE`, `MINUS`, `EQUAL`, and
+so on. `CTRL`, `SHIFT`, `ALT` and `SUPER` are accepted as aliases.
+
+Keys are merged by index over the built-in vendor defaults (A15 Pro and HK860
+profiles), so a config only needs the entries you want to change.
+
+## How it works
+
+```
+/dev/hidrawN (interface 2) ──► 13-byte reports ──► parser ──► /dev/uinput
+        ▲                                                       │
+        └──────────── 09 01 04 init (write)                     ├─ veikk-rs Tablet
+                                                                └─ veikk-rs Pad
+```
+
+- Discovery: `/sys/class/hidraw/*/device/uevent`, match `HID_ID` vendor
+  `0x2feb` and `HID_PHYS` ending in `/input2`.
+- Init: write `09 01 04`; the tablet acknowledges with `09 81 04`.
+- Pen report (`0x41`): 24-bit X/Y, 16-bit pressure, signed tilt, status bits.
+- Aux report (`0x42` subtype `1`): 32-bit key mask, `report[3]` press/release.
+- Dial report (`0x42` subtype `3`): `report[4]` bit 1 = clockwise, bit 0 =
+  counter-clockwise.
+- Output: one absolute tablet device (`INPUT_PROP_DIRECT`) and one keyboard/
+  wheel pad device.
+
+The full reverse-engineering notes are in
+[`docs/superpowers/specs/2026-11-05-veikk-a15-pro-rust-driver-design.md`](docs/superpowers/specs/2026-11-05-veikk-a15-pro-rust-driver-design.md).
+
+## Building release binaries
+
+`.github/workflows/release.yml` builds `x86_64-unknown-linux-gnu` and
+`x86_64-unknown-linux-musl` binaries on every `v*` tag and attaches tarballs to
+the GitHub release. `.github/workflows/ci.yml` runs formatting, Clippy, tests,
+and a release build on every push and pull request.
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for third-party attribution.

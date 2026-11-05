@@ -1,0 +1,27 @@
+# Built-in device registry.
+#
+# Add new PIDs that speak the same 13-byte protocol here; no Rust changes are
+# required. `profile` selects the default keymap in `src/keymap.rs`.
+#
+# A15 Pro numbers were measured on hardware on 2026-11-05. HK860 numbers come
+# from the vendor configuration and OpenTabletDriver and are still unverified.
+
+[[device]]
+pid = 0x0006
+name = "VEIKK A15 Pro"
+profile = "a15pro"
+max_x = 50800
+max_y = 31750
+max_pressure = 8191
+key_count = 12
+dial = true
+
+[[device]]
+pid = 0x0020
+name = "VEIKK HK860"
+profile = "hk860"
+max_x = 50800
+max_y = 30480
+max_pressure = 8191
+key_count = 10
+dial = true

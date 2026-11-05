@@ -1,0 +1,22 @@
+# veikk-rs udev rules
+#
+# Grant the logged-in seat access to the tablet's vendor HID interface and to
+# the virtual devices created by veikkd. Install as:
+#
+#   sudo install -Dm644 99-veikk-rs.rules /etc/udev/rules.d/99-veikk-rs.rules
+#   sudo udevadm control --reload-rules
+#   sudo udevadm trigger
+#
+# On systems without systemd-logind (for example a minimal Sway setup), replace
+# TAG+="uaccess" with MODE="0660", GROUP="input" and add the user to the input
+# group.
+
+# VEIKK tablets: vendor HID interface (interface 2, the 13-byte protocol).
+KERNEL=="hidraw*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="2feb", TAG+="uaccess"
+
+# uinput control node.
+KERNEL=="uinput", TAG+="uaccess"
+
+# Virtual devices created by veikkd.
+KERNEL=="event*", SUBSYSTEM=="input", ATTRS{name}=="veikk-rs Tablet", TAG+="uaccess"
+KERNEL=="event*", SUBSYSTEM=="input", ATTRS{name}=="veikk-rs Pad", TAG+="uaccess"

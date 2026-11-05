@@ -1,0 +1,16 @@
+[Unit]
+Description=VEIKK A15 Pro / HK860 userspace tablet driver
+Documentation=https://github.com/veikk-rs/veikk-rs
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/veikkd
+Restart=on-failure
+RestartSec=3
+# Uncomment for a per-user installation:
+# ExecStart=%h/.local/bin/veikkd
+
+[Install]
+WantedBy=default.target
