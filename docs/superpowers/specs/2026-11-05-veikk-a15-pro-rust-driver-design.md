@@ -173,10 +173,13 @@ Measured on the live unit:
 - X range **0 .. 50800**
 - Y range **0 .. 31750** (this unit; OpenTabletDriver's A15 Pro config says
   30480, its A15 V2 config says 31750 — our unit reports the V2-sized panel)
-- pressure observed 0 .. 3511 during a normal drawing test; maximum from the
-  public spec is **8191**. Treat `max_pressure` as configurable and verify with
-  a hard-press test before release.
-- tilt observed X 0..33, Y -3..15 (signed bytes; full range is -127..127).
+- pressure observed **0 .. 8182** with a deliberate hard press; the configured
+  maximum is **8191** (public spec). `device.max_pressure` / `device.min_pressure`
+  are configurable and `veikkctl calibrate` can re-measure them.
+- tilt observed **-80 .. +80** on both axes with a vertical-pen offset of
+  **0**; the virtual ABS_TILT axes therefore use range **-80 .. +80**.
+  `device.tilt_range`, `pen.tilt.offset_*` and `pen.tilt.scale_*` are
+  configurable.
 
 Status byte values observed:
 
@@ -237,7 +240,9 @@ A15 Pro/HK860; ignored in v1.
 | max X | 50800 | 50800 (assumed; verify) |
 | max Y | **31750** | 30480 (assumed; verify) |
 | active area | 254 × 158.75 mm | 254 × 152.4 mm (assumed) |
-| max pressure | 8191 | 8191 |
+| max pressure | 8191 (raw max 8182) | 8191 (assumed) |
+| tilt range | ±80 | ±80 (assumed) |
+| tilt offset | 0 | 0 (assumed) |
 | pen buttons | 2 | 2 |
 | aux keys | 12 | 10 |
 | dial | 1 | 1 |
@@ -290,10 +295,23 @@ pid = 0x0006              # select a registry entry
 # max_y = 31750
 # max_pressure = 8191
 
+[device]
+# ...
+max_pressure = 8191       # pressure calibration maximum
+min_pressure = 0          # pressure dead zone
+tilt_range = 80           # raw tilt magnitude mapped to the virtual axis
+
 [pen]
 curve = "linear"          # linear | soft | hard | [[x, y], ...]
 area = [0.0, 0.0, 1.0, 1.0]   # left, top, right, bottom (fractional)
 rotation = 0              # 0 | 90 | 180 | 270
+
+[pen.tilt]
+enabled = true
+offset_x = 0              # raw value at a vertical pen
+offset_y = 0
+scale_x = 1.0
+scale_y = 1.0
 # Standard BTN_STYLUS / BTN_STYLUS2 are always emitted; no vendor actions
 # are bound to the pen buttons in v1.
 
@@ -442,14 +460,15 @@ Done on live A15 Pro:
 - [x] full active-area X/Y range
 - [x] end-to-end `uinput` output: pen hover/tip, `BTN_STYLUS`, `KEY_F5` for
       key 1, `Ctrl+=` for a clockwise dial detent
+- [x] pressure maximum (raw 8182, configured 8191) and tilt range (±80)
+- [x] virtual ABS axes: X 0..50800, Y 0..31750, pressure 0..8191,
+      tilt -80..80
 - [x] graceful SIGTERM shutdown and hotplug worker lifecycle
 
 Evidence: [`docs/verification.md`](../../verification.md).
 
 Remaining before release:
 
-- [ ] confirm max pressure with a hard-press test (the highest observed value
-      so far is 3294 of the assumed 8191; the configured value is 8191)
 - [ ] measure HK860 ranges on hardware (if available)
 - [ ] long-run hotplug/reconnect test
 - [ ] interactive TUI (v0.1 ships `veikkctl edit`, which opens `$EDITOR`)

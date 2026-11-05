@@ -38,6 +38,12 @@ pub struct DeviceConfig {
     pub max_y: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_pressure: Option<u32>,
+    /// Pressure value that maps to zero (default 0).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_pressure: Option<u16>,
+    /// Raw tilt magnitude mapped to the full ABS_TILT range (default per device).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tilt_range: Option<u8>,
 }
 
 /// Pen behaviour.
@@ -49,6 +55,7 @@ pub struct PenConfig {
     pub area: [f32; 4],
     /// Rotation in degrees: 0, 90, 180 or 270.
     pub rotation: u16,
+    pub tilt: TiltConfig,
 }
 
 impl Default for PenConfig {
@@ -57,6 +64,31 @@ impl Default for PenConfig {
             curve: Curve::Linear,
             area: [0.0, 0.0, 1.0, 1.0],
             rotation: 0,
+            tilt: TiltConfig::default(),
+        }
+    }
+}
+
+/// Tilt calibration. The raw `i8` report values are adjusted by `offset` and
+/// `scale`, then clamped to `[-range, +range]` on the virtual axis.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TiltConfig {
+    pub enabled: bool,
+    pub offset_x: i8,
+    pub offset_y: i8,
+    pub scale_x: f32,
+    pub scale_y: f32,
+}
+
+impl Default for TiltConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            offset_x: 0,
+            offset_y: 0,
+            scale_x: 1.0,
+            scale_y: 1.0,
         }
     }
 }
@@ -136,6 +168,8 @@ impl Config {
                 max_x: Some(spec.max_x),
                 max_y: Some(spec.max_y),
                 max_pressure: Some(spec.max_pressure),
+                min_pressure: Some(0),
+                tilt_range: Some(spec.tilt_range),
             },
             pen: PenConfig::default(),
             key: keymap::default_keymap(&spec.profile, spec.key_count),
@@ -174,6 +208,12 @@ impl Config {
         }
         if user.device.max_pressure.is_some() {
             self.device.max_pressure = user.device.max_pressure;
+        }
+        if user.device.min_pressure.is_some() {
+            self.device.min_pressure = user.device.min_pressure;
+        }
+        if user.device.tilt_range.is_some() {
+            self.device.tilt_range = user.device.tilt_range;
         }
 
         if user.pen != PenConfig::default() {
@@ -231,6 +271,24 @@ impl Config {
         }
         if !matches!(self.pen.rotation, 0 | 90 | 180 | 270) {
             bail!("pen.rotation must be 0, 90, 180 or 270");
+        }
+
+        if let Some(range) = self.device.tilt_range {
+            if range == 0 || range > 127 {
+                bail!("device.tilt_range must be between 1 and 127");
+            }
+        }
+        let min_pressure = self.device.min_pressure.unwrap_or(0);
+        if let Some(max_pressure) = self.device.max_pressure {
+            if max_pressure <= u32::from(min_pressure) {
+                bail!("device.max_pressure must be greater than device.min_pressure");
+            }
+        }
+        if !(self.pen.tilt.scale_x.is_finite() && self.pen.tilt.scale_x > 0.0) {
+            bail!("pen.tilt.scale_x must be finite and greater than zero");
+        }
+        if !(self.pen.tilt.scale_y.is_finite() && self.pen.tilt.scale_y > 0.0) {
+            bail!("pen.tilt.scale_y must be finite and greater than zero");
         }
 
         for mapping in &self.key {
@@ -316,6 +374,9 @@ mod tests {
         let config = Config::for_spec(a15());
         assert_eq!(config.device.pid, Some(0x0006));
         assert_eq!(config.device.max_y, Some(31750));
+        assert_eq!(config.device.tilt_range, Some(80));
+        assert!(config.pen.tilt.enabled);
+        assert_eq!(config.pen.tilt.offset_x, 0);
         assert_eq!(config.key.len(), 12);
         assert_eq!(config.dial.groups.len(), 3);
         assert_eq!(config.dial.switch_key, Some(0));

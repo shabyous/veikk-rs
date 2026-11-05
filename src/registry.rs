@@ -11,6 +11,8 @@ pub struct DeviceSpec {
     pub max_x: u32,
     pub max_y: u32,
     pub max_pressure: u32,
+    /// Maximum absolute raw tilt value reported by the hardware.
+    pub tilt_range: u8,
     pub key_count: u8,
     pub dial: bool,
 }
@@ -48,6 +50,7 @@ mod tests {
         let a15 = find_by_pid(0x0006).expect("A15 Pro must be registered");
         assert_eq!(a15.max_x, 50800);
         assert_eq!(a15.max_y, 31750);
+        assert_eq!(a15.tilt_range, 80);
         assert_eq!(a15.key_count, 12);
         assert!(a15.dial);
 

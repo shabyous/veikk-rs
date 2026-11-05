@@ -15,6 +15,8 @@ The 13-byte report protocol was reverse-engineered from the shipped vendor
 binary and **verified against a live A15 Pro (VID `0x2feb`, PID `0x0006`)**:
 
 - pen position, pressure, tilt, tip and both side buttons
+- pressure calibration: raw maximum 8182, mapped to the 0..8191 range
+- tilt calibration: raw range ±80, zero offset at a vertical pen
 - 12 physical keys (1 bit per key, press/release)
 - dial with two directions
 - initialization report and command acknowledgements
@@ -87,6 +89,7 @@ veikkctl edit        # edit the config in $VISUAL / $EDITOR
 veikkctl check       # validate the config
 veikkctl show        # print the effective config file
 veikkctl path        # print the config path
+veikkctl calibrate   # guided pressure + tilt measurement (stop veikkd first)
 ```
 
 Run the daemon manually:
@@ -107,10 +110,22 @@ Default path: `$XDG_CONFIG_HOME/veikk-rs/config.toml`
 `veikkctl init` writes a complete file. A minimal example:
 
 ```toml
+[device]
+max_pressure = 8191       # pressure calibration maximum
+min_pressure = 0          # pressure dead zone
+tilt_range = 80           # raw tilt magnitude mapped to the virtual axis
+
 [pen]
 curve = "linear"          # linear | soft | hard
 area = [0.0, 0.0, 1.0, 1.0]
 rotation = 0              # 0 | 90 | 180 | 270
+
+[pen.tilt]
+enabled = true
+offset_x = 0              # raw value at a vertical pen
+offset_y = 0
+scale_x = 1.0
+scale_y = 1.0
 
 [[key]]
 index = 1
@@ -142,6 +157,21 @@ Action types:
 Key names are evdev-style: `A`–`Z`, `0`–`9`, `F1`–`F12`, `LEFTCTRL`, `LEFTSHIFT`,
 `LEFTALT`, `SPACE`, `DELETE`, `LEFTBRACE`, `RIGHTBRACE`, `MINUS`, `EQUAL`, and
 so on. `CTRL`, `SHIFT`, `ALT` and `SUPER` are accepted as aliases.
+
+### Calibration
+
+`veikkctl calibrate` measures the pen on the connected tablet and writes the
+result into the config:
+
+1. press the tip as hard as possible (pressure maximum),
+2. hold the pen vertically (tilt zero offset),
+3. tilt fully left, right, toward the top edge, and toward the bottom edge
+   (tilt range).
+
+Stop `veikkd` before running it; both processes would otherwise compete for
+reports. The measured A15 Pro values are already the built-in defaults
+(pressure 0..8191, tilt ±80, zero offset), so calibration is only needed if
+your unit differs or you want to compensate for a pen held at an angle.
 
 Keys are merged by index over the built-in vendor defaults (A15 Pro and HK860
 profiles), so a config only needs the entries you want to change.

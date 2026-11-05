@@ -24,11 +24,19 @@ pub struct UinputOutput {
     raw_max_y: i32,
     out_max_x: i32,
     out_max_y: i32,
+    tilt_range: i32,
+    min_pressure: i32,
     max_pressure: i32,
 }
 
 impl UinputOutput {
-    pub fn new(spec: &DeviceSpec, pen: PenConfig) -> io::Result<Self> {
+    pub fn new(
+        spec: &DeviceSpec,
+        pen: PenConfig,
+        tilt_range: u8,
+        min_pressure: u16,
+        max_pressure: u16,
+    ) -> io::Result<Self> {
         let rotate = matches!(pen.rotation, 90 | 270);
         let (out_max_x, out_max_y) = if rotate {
             (spec.max_y as i32, spec.max_x as i32)
@@ -67,11 +75,11 @@ impl UinputOutput {
             ))?
             .with_absolute_axis(&UinputAbsSetup::new(
                 AbsoluteAxisCode::ABS_TILT_X,
-                AbsInfo::new(0, -127, 127, 0, 0, 0),
+                AbsInfo::new(0, -(tilt_range as i32), tilt_range as i32, 0, 0, 0),
             ))?
             .with_absolute_axis(&UinputAbsSetup::new(
                 AbsoluteAxisCode::ABS_TILT_Y,
-                AbsInfo::new(0, -127, 127, 0, 0, 0),
+                AbsInfo::new(0, -(tilt_range as i32), tilt_range as i32, 0, 0, 0),
             ))?
             .build()?;
 
@@ -109,7 +117,9 @@ impl UinputOutput {
             raw_max_y: spec.max_y as i32,
             out_max_x,
             out_max_y,
-            max_pressure: spec.max_pressure as i32,
+            tilt_range: i32::from(tilt_range),
+            min_pressure: i32::from(min_pressure),
+            max_pressure: i32::from(max_pressure),
         })
     }
 
@@ -134,11 +144,21 @@ impl UinputOutput {
         ));
         events.push(abs_event(
             AbsoluteAxisCode::ABS_TILT_X,
-            i32::from(report.tilt_x).clamp(-127, 127),
+            self.tilt(
+                report.tilt_x,
+                pen.tilt.offset_x,
+                pen.tilt.scale_x,
+                pen.tilt.enabled,
+            ),
         ));
         events.push(abs_event(
             AbsoluteAxisCode::ABS_TILT_Y,
-            i32::from(report.tilt_y).clamp(-127, 127),
+            self.tilt(
+                report.tilt_y,
+                pen.tilt.offset_y,
+                pen.tilt.scale_y,
+                pen.tilt.enabled,
+            ),
         ));
         events.push(key_event(KeyCode::BTN_TOOL_PEN, true));
         events.push(key_event(KeyCode::BTN_TOUCH, report.tip()));
@@ -193,14 +213,32 @@ impl UinputOutput {
         )
     }
 
-    fn pressure(&self, raw: u16, curve: Curve) -> i32 {
-        if self.max_pressure <= 0 {
-            return 0;
-        }
-        let normalized = (f32::from(raw) / self.max_pressure as f32).clamp(0.0, 1.0);
-        let gamma = curve.gamma();
-        (normalized.powf(gamma) * self.max_pressure as f32).round() as i32
+    fn tilt(&self, raw: i8, offset: i8, scale: f32, enabled: bool) -> i32 {
+        tilt_value(raw, offset, scale, self.tilt_range, enabled)
     }
+
+    fn pressure(&self, raw: u16, curve: Curve) -> i32 {
+        pressure_value(raw, self.min_pressure, self.max_pressure, curve)
+    }
+}
+
+fn tilt_value(raw: i8, offset: i8, scale: f32, range: i32, enabled: bool) -> i32 {
+    if !enabled {
+        return 0;
+    }
+    let value = (f32::from(raw) - f32::from(offset)) * scale;
+    (value.round() as i32).clamp(-range, range)
+}
+
+fn pressure_value(raw: u16, min: i32, max: i32, curve: Curve) -> i32 {
+    if max <= min {
+        return 0;
+    }
+    let raw = f32::from(raw);
+    let min = min as f32;
+    let max = max as f32;
+    let normalized = ((raw - min) / (max - min)).clamp(0.0, 1.0);
+    (normalized.powf(curve.gamma()) * max).round() as i32
 }
 
 fn transform_point(
@@ -299,5 +337,21 @@ mod tests {
         assert_eq!(Curve::Linear.gamma(), 1.0);
         assert!(Curve::Soft.gamma() < 1.0);
         assert!(Curve::Hard.gamma() > 1.0);
+        assert_eq!(pressure_value(0, 0, 8191, Curve::Linear), 0);
+        assert_eq!(pressure_value(8191, 0, 8191, Curve::Linear), 8191);
+        assert_eq!(pressure_value(4096, 0, 8191, Curve::Linear), 4096);
+        assert_eq!(pressure_value(100, 200, 8191, Curve::Linear), 0);
+        assert_eq!(pressure_value(9000, 0, 8191, Curve::Linear), 8191);
+    }
+
+    #[test]
+    fn tilt_calibration_offsets_scales_and_clamps() {
+        assert_eq!(tilt_value(0, 0, 1.0, 80, true), 0);
+        assert_eq!(tilt_value(80, 0, 1.0, 80, true), 80);
+        assert_eq!(tilt_value(-80, 0, 1.0, 80, true), -80);
+        assert_eq!(tilt_value(90, 0, 1.0, 80, true), 80);
+        assert_eq!(tilt_value(10, 5, 1.0, 80, true), 5);
+        assert_eq!(tilt_value(10, 0, 2.0, 80, true), 20);
+        assert_eq!(tilt_value(10, 0, 1.0, 80, false), 0);
     }
 }

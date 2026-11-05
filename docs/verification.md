@@ -56,6 +56,18 @@ All reports are 13 bytes and start with `09`.
 Measured active area after tracing all four edges: **X 0..50800**,
 **Y 0..31750** (254 × 158.75 mm at 200 units/mm).
 
+A separate hard-press calibration run measured **raw pressure 0..8182** (the
+configured maximum is 8191) and **tilt -80..+80** with a vertical-pen offset of
+0. The virtual axes were checked with `EVIOCGABS`:
+
+```
+ABS_X:        min=0     max=50800  res=200
+ABS_Y:        min=0     max=31750  res=200
+ABS_PRESSURE: min=0     max=8191
+ABS_TILT_X:   min=-80   max=80
+ABS_TILT_Y:   min=-80   max=80
+```
+
 ## Init exchange
 
 Writing through the interface-2 hidraw node:
@@ -103,7 +115,7 @@ Interpretation:
 | Action | Result |
 |--------|--------|
 | pen hover | `ABS_X/Y`, `BTN_TOOL_PEN=1` |
-| pen tip | `BTN_TOUCH=1`, pressure rises 276 → 3294 |
+| pen tip | `BTN_TOUCH=1`, pressure rises 276 → 3294 (normal drawing) |
 | physical key 1 | `KEY_F5` press/release (vendor default) |
 | dial clockwise | `Ctrl+=` (zoom in, vendor default group 0) |
 | pen side button 1 | `BTN_STYLUS` |
@@ -114,11 +126,12 @@ appears as a normal tablet to libinput.
 
 ## Known limitations
 
-- **Pressure maximum**: the highest value observed in normal drawing was 3294.
-  The driver is configured for 8191 (the public A15 Pro/OTD value). A
-  deliberate hard-press test is still required to confirm the true maximum.
-- **HK860**: same protocol, but its active area has not been measured on
-  hardware; the registry uses 50800 × 30480 as an unverified default.
+- **Pressure/tilt calibration**: the measured A15 Pro values are built in
+  (pressure 8191, tilt ±80, zero offset). `veikkctl calibrate` re-measures them
+  on any unit and writes the result to the config.
+- **HK860**: same protocol, but its active area and tilt range have not been
+  measured on hardware; the registry uses 50800 × 30480 and ±80 as unverified
+  defaults.
 - **Pen button 2**: decoded as `BTN_STYLUS2` from status bit 2 in an earlier
   capture; the end-to-end test pressed only button 1.
 - **TUI**: v0.1 ships CLI subcommands and `veikkctl edit` (opens `$EDITOR`),

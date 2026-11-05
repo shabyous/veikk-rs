@@ -22,8 +22,15 @@ pub struct PadState {
 
 impl PadState {
     pub fn new(spec: &DeviceSpec, config: &Config) -> io::Result<Self> {
+        let min_pressure = config.device.min_pressure.unwrap_or(0);
+        let max_pressure = config
+            .device
+            .max_pressure
+            .unwrap_or(spec.max_pressure)
+            .min(u32::from(u16::MAX)) as u16;
+        let tilt_range = config.device.tilt_range.unwrap_or(spec.tilt_range);
         Ok(Self {
-            out: UinputOutput::new(spec, config.pen)?,
+            out: UinputOutput::new(spec, config.pen, tilt_range, min_pressure, max_pressure)?,
             key_count: spec.key_count,
             pressed_mask: 0,
             dial_group: 0,
