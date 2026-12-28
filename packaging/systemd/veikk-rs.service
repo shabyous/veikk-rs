@@ -1,6 +1,6 @@
 [Unit]
 Description=VEIKK A15 Pro / HK860 userspace tablet driver
-Documentation=https://github.com/mustafabayramguven/veikk-rs
+Documentation=https://github.com/shabyous/veikk-rs
 After=graphical-session.target
 PartOf=graphical-session.target
 
